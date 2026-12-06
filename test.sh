@@ -1,42 +1,87 @@
 #!/bin/sh
-# Tests for u-mfnakmal-cutest-cat-photo-contest-a8f65d39: size/dimensions, determinism, no personal info.
-set -e
+# Checks for the cutest-cat entry (u-mfnakmal-cutest-cat-photo-contest-a8f65d39):
+# image size and dimensions, repeatable output, and clean text files.
+set -eu
 cd "$(dirname "$0")"
-python3 - <<'PY'
-import os, re, subprocess, sys, hashlib
+
+python3 - <<'PYEOF'
+import hashlib
+import os
+import re
+import subprocess
+import sys
 from pathlib import Path
 from PIL import Image
-here = Path(".")
-entry = here / "entry.png"
-assert entry.exists(), "entry.png missing"
-size = entry.stat().st_size
-assert size <= 1048576, f"entry.png too big: {size}"
-im = Image.open(entry)
-assert im.size[0] <= 1024 and im.size[1] <= 1024, f"too large: {im.size}"
-print(f"OK: entry.png {im.size} {size} bytes <= 1 MiB")
-# determinism: two runs byte-identical, and equal to repo entry.png
-for d in ("/tmp/img-out1", "/tmp/img-out2"):
-    os.makedirs(d, exist_ok=True)
-    env = dict(os.environ, MAKEFUN_OUTPUT_DIR=d)
-    subprocess.run([sys.executable, "main.py"], check=True, env=env,
-                   capture_output=True)
-a = Path("/tmp/img-out1/entry.png").read_bytes()
-b = Path("/tmp/img-out2/entry.png").read_bytes()
-assert a == b, "two runs differ"
-assert a == entry.read_bytes(), "run output != repo entry.png"
-print("OK: two runs byte-identical, sha256", hashlib.sha256(a).hexdigest()[:16])
-# no personal info in text deliverables (generic patterns only)
-pats = [r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}",
-        r"1[3-9]\d{9}",
-        r"\b[13][a-km-zA-HJ-NP-Z1-9]{25,34}\b"]
-bad = []
-for f in here.iterdir():
-    if f.suffix in (".py", ".md", ".sh", ".txt") and f.name != "test.sh":
-        t = f.read_text(errors="ignore")
-        for p in pats:
-            if re.search(p, t):
-                bad.append((f.name, p))
-assert not bad, f"personal info found: {bad}"
-print("OK: no personal info in text deliverables")
-print("ALL TESTS PASSED")
-PY
+
+ROOT = Path.cwd()
+PICTURE = ROOT / "entry.png"
+ONE_MIB = 1024 * 1024
+MAX_EDGE = 1024
+
+def fail(message):
+    print(f"FAIL: {message}", file=sys.stderr)
+    raise SystemExit(1)
+
+# --- the picture itself -------------------------------------------------
+if not PICTURE.is_file():
+    fail("entry.png is not present")
+
+payload = PICTURE.read_bytes()
+if len(payload) == 0:
+    fail("entry.png is empty")
+if len(payload) > ONE_MIB:
+    fail(f"entry.png is {len(payload)} bytes, over the 1 MiB cap")
+
+with Image.open(PICTURE) as shot:
+    width, height = shot.size
+if width > MAX_EDGE or height > MAX_EDGE:
+    fail(f"entry.png is {width}x{height}, over the {MAX_EDGE}x{MAX_EDGE} cap")
+print(f"pass: entry.png is {width}x{height}, {len(payload)} bytes (within 1 MiB)")
+
+# --- the runner is repeatable -------------------------------------------
+snapshots = []
+for label in ("alpha", "beta"):
+    scratch = Path(f"/tmp/cat-check-{label}")
+    scratch.mkdir(parents=True, exist_ok=True)
+    run_env = {**os.environ, "MAKEFUN_OUTPUT_DIR": str(scratch)}
+    subprocess.run(
+        [sys.executable, "main.py"],
+        check=True,
+        env=run_env,
+        capture_output=True,
+        text=True,
+    )
+    snapshots.append((scratch / "entry.png").read_bytes())
+
+first, second = snapshots
+if first != second:
+    fail("the two runs produced different bytes")
+if first != payload:
+    fail("a run's output does not match the entry.png in this repo")
+print(
+    "pass: two runs agree byte-for-byte with each other and with entry.png "
+    f"(sha256 {hashlib.sha256(first).hexdigest()})"
+)
+
+# --- text files carry no personal details -------------------------------
+look_for = {
+    "email": r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}",
+    "phone": r"1[3-9][0-9]{9}",
+    "wallet": r"\b[13][a-km-zA-HJ-NP-Z1-9]{25,34}\b",
+}
+offenders = []
+for candidate in ROOT.iterdir():
+    if candidate.suffix not in {".py", ".md", ".sh", ".txt"}:
+        continue
+    if candidate.name == "test.sh":
+        continue
+    body = candidate.read_text(errors="ignore")
+    for label, pattern in look_for.items():
+        if re.search(pattern, body):
+            offenders.append(f"{candidate.name} ({label})")
+if offenders:
+    fail("personal details found in: " + ", ".join(offenders))
+print("pass: no phone, email, or wallet patterns in the text files")
+
+print("ALL CHECKS PASSED")
+PYEOF
