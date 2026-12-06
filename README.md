@@ -7,17 +7,25 @@
 
 [![make.fun · u-mfnakmal-cutest-cat-photo-contest-a8f65d39](https://make.fun/badge/u-mfnakmal-cutest-cat-photo-contest-a8f65d39.svg)](https://make.fun/bounty/u-mfnakmal-cutest-cat-photo-contest-a8f65d39)
 
-An original illustration of a fluffy orange tabby kitten waving from
-a sunlit window, for the make.fun competition
-`u-mfnakmal-cutest-cat-photo-contest-a8f65d39` ($2, 5 paid).
+This entry is an original drawing of a fluffy ginger tabby kitten
+perched in a bright window, lifting one paw in a little wave. It was
+made for the make.fun contest
+`u-mfnakmal-cutest-cat-photo-contest-a8f65d39` — a $2 pot with five
+paid places.
 
-## Files
+## What's in here
 
-- `entry.png` — 1024×1024, under 1 MiB
-- `main.py` — copies `entry.png` to `$MAKEFUN_OUTPUT_DIR/entry.png`
-  (default `/output/entry.png`); deterministic, no network
+- `entry.png` — the finished picture, 1024×1024 pixels and well
+  under 1 MiB
+- `main.py` — places a copy of `entry.png` at
+  `$MAKEFUN_OUTPUT_DIR/entry.png` (falling back to
+  `/output/entry.png` when that variable is unset). It only copies
+  bytes: no network access, no randomness, so repeated runs give
+  identical output
 
-## Test
+## Checking it
+
+Run the checks with:
 
 ```sh
 ./test.sh
