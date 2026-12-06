@@ -1,26 +1,51 @@
 #!/usr/bin/env python3
-"""u-mfnakmal-cutest-cat-photo-contest-a8f65d39: write the entry image to the output directory.
+"""Cutest Cat Photo Contest (u-mfnakmal-cutest-cat-photo-contest-a8f65d39).
 
-Deterministic: copies the finished 1024x1024 image held in this repo to
-<output>/entry.png with no network, no randomness and no re-encoding,
-so two runs write byte-identical files.
+Places the finished entry image into the make.fun output directory.
+
+The image is already complete in this repo as entry.png (1024x1024,
+under 1 MiB). This script does nothing but copy those exact bytes to
+<output>/entry.png:
+
+* no network access
+* no randomness
+* no re-encoding or resizing
+
+so every run produces a byte-identical result.
 """
 import os
 import shutil
 from pathlib import Path
 
-HERE = Path(__file__).resolve().parent
-SRC = HERE / "entry.png"
-NAME = "entry.png"
+BASE = Path(__file__).resolve().parent
+SOURCE = BASE / "entry.png"
+FILENAME = "entry.png"
 
 
-def main() -> None:
-    out_dir = Path(os.environ.get("MAKEFUN_OUTPUT_DIR", "/output"))
-    out_dir.mkdir(parents=True, exist_ok=True)
-    dest = out_dir / NAME
-    shutil.copyfile(SRC, dest)
-    print(f"wrote {dest} ({dest.stat().st_size} bytes)")
+MAX_BYTES = 1_048_576  # 1 MiB
+
+
+def run() -> None:
+    if not SOURCE.is_file():
+        raise SystemExit(f"missing source image: {SOURCE}")
+    size = SOURCE.stat().st_size
+    if size == 0:
+        raise SystemExit(f"source image is empty: {SOURCE}")
+    if size > MAX_BYTES:
+        raise SystemExit(
+            f"source image too large: {size} bytes > {MAX_BYTES}"
+        )
+    output = Path(os.environ.get("MAKEFUN_OUTPUT_DIR", "/output"))
+    output.mkdir(parents=True, exist_ok=True)
+    target = output / FILENAME
+    shutil.copyfile(SOURCE, target)
+    copied = target.stat().st_size
+    if copied != size:
+        raise SystemExit(
+            f"copy size mismatch: copied {copied} bytes, source {size}"
+        )
+    print(f"wrote {target} ({copied} bytes)")
 
 
 if __name__ == "__main__":
-    main()
+    run()
